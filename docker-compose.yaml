@@ -7,7 +7,7 @@ include:
 
 services:
   admin-panel:
-    image: quay.io/matterlabs_enterprise/prividium-adminv2:v1.316.0
+    image: quay.io/matterlabs_enterprise/prividium-adminv2:v1.317.0
     platform: linux/amd64
     restart: unless-stopped
     environment:
@@ -25,7 +25,7 @@ services:
       - '3000:3000'
 
   prividium-api:
-    image: quay.io/matterlabs_enterprise/prividium-permissions-api:v1.316.0
+    image: quay.io/matterlabs_enterprise/prividium-permissions-api:v1.317.0
     platform: linux/amd64
     restart: unless-stopped
     depends_on:
@@ -116,6 +116,10 @@ services:
       - CRYPTO_NATIVE_ADMIN_WALLETS=0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
       - CRYPTO_NATIVE_LOGIN_ALLOWLIST=${CRYPTO_NATIVE_LOGIN_ALLOWLIST:-}
       - WATCHDOG_WALLETS=${WATCHDOG_WALLETS:-}
+      - KILL_SWITCH_APPROVALS=${KILL_SWITCH_APPROVALS:-1}
+      - KILL_SWITCH_APPROVER_OIDC_SUBS=${KILL_SWITCH_APPROVER_OIDC_SUBS:-}
+      - KILL_SWITCH_APPROVER_WALLETS=${KILL_SWITCH_APPROVER_WALLETS:-}
+      - KILL_SWITCH_SETTINGS_VERSION=${KILL_SWITCH_SETTINGS_VERSION:-1}
       - PRIVIDIUM_API_URL=http://localhost:8000
       - CHAIN_NAME=Prividium™ Local
       - NATIVE_TOKEN_NAME=Ether
@@ -138,7 +142,7 @@ services:
 
 
   user-panel:
-    image: quay.io/matterlabs_enterprise/prividium-user-panel:v1.316.0
+    image: quay.io/matterlabs_enterprise/prividium-user-panel:v1.317.0
     platform: linux/amd64
     restart: unless-stopped
     environment:
