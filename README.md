@@ -262,6 +262,107 @@ cast send --rpc-url http://localhost:5050 <address-to-fund> --value 1ether \
 
 ---
 
+## Two-Chain Atomic Interop (Optional)
+
+Runs two Prividium instances on two chains that are registered with each other, with a demo app on each. A swap
+between them either completes on both chains or is refunded on both.
+
+This setup uses the same host ports as the single-chain cluster, so stop that first with `docker compose down`.
+
+Define three shortcuts in your shell; every command below uses them:
+
+```bash
+deps() { docker compose -f docker-compose-deps-dual.yaml -f docker-compose-reth.yaml -f docker-compose-deps-dual-reth.yaml "$@"; }
+apps() { docker compose -f docker-compose-dual.yaml -f docker-compose-dual-reth.yaml "$@"; }
+setup() { apps run --rm interop-setup "$@"; }
+```
+
+### 1. Start the Chains
+
+```bash
+deps up -d --wait
+```
+
+This starts a Reth L1 and two L2 chains (`6565` and `6566`) and registers the chains with each other. The first start
+takes a few minutes.
+
+### 2. Start the Instances
+
+```bash
+apps up -d --wait
+```
+
+### 3. Seed Users
+
+```bash
+for db in prividium_api_l2a prividium_api_l2b; do
+  apps exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d $db < dev/wallet-auth/seed-wallet-auth.sql
+  apps run --rm -e DATABASE_URL=postgres://postgres:postgres@postgres:5432/$db interop-setup link:oidc
+done
+apps restart permissions-api-l2a permissions-api-l2b
+```
+
+The API reads users at startup, so it must restart after the seed.
+
+### 4. Set Up Interop
+
+```bash
+setup setup:peers          # signing keys, and each instance trusts the other
+setup setup:chain          # funds the wallets and deploys two demo tokens; prints TOKEN_A and TOKEN_B
+export TOKEN_A=0x… TOKEN_B=0x…
+setup setup:policy         # permissions for the demo tokens
+setup fund:tokens          # gives Alice and Bob their tokens
+setup register:contracts   # registers the interop contracts
+setup register:clients     # registers the demo apps for sign-in
+apps up -d                 # restarts the demo apps with the tokens and sign-in settings
+```
+
+The setup writes the demo apps' settings to `dev/interop-setup/.env.a` and `.env.b`.
+
+### 5. Run a Swap
+
+```bash
+apps run --rm -e DEADLINE_SECONDS=600 interop-setup swap   # about 2 minutes
+setup register:tokens                                      # once, after the first swap
+```
+
+`swap` trades 100 tokens between Alice on chain `6565` and Bob on chain `6566` and checks that both received them.
+`setup swap:refund` checks the other outcome: Bob never commits, and Alice gets her tokens back after the deadline.
+Each swap waits about a minute for the L1 to finalize.
+
+To swap through the demo apps instead, open them, sign in with the wallets below, then propose, accept and commit.
+
+| User  | Demo app              | Wallet                                     |
+|-------|-----------------------|--------------------------------------------|
+| Alice | http://localhost:4004 | 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC |
+| Bob   | http://localhost:4005 | 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 |
+
+Their private keys are in the wallet table under [Access the Application](#5-access-the-application). To sign in with
+Keycloak instead, use `test@local.dev` for Alice and `user@local.dev` for Bob, both with the password `password`. Use a
+separate browser profile or a private window for each user.
+
+### URLs
+
+| Service        | Instance A (`6565`)   | Instance B (`6566`)   |
+|----------------|-----------------------|-----------------------|
+| Demo app       | http://localhost:4004 | http://localhost:4005 |
+| User Panel     | http://localhost:3001 | http://localhost:3301 |
+| Admin Panel    | http://localhost:3000 | http://localhost:3300 |
+| Prividium API  | http://localhost:8000 | http://localhost:8300 |
+| Block Explorer | http://localhost:3010 | http://localhost:3310 |
+| L2 RPC         | http://localhost:3050 | http://localhost:3051 |
+
+The L1 RPC is http://localhost:5010.
+
+### Stop and Reset
+
+```bash
+apps stop && deps stop            # pause, keeping all state
+apps down -v && deps down -v      # remove everything
+```
+
+After `down -v`, repeat steps 1–4.
+
 ## Troubleshooting
 
 ### `zksyncos` keeps restarting with `BlockOutOfRangeError`
