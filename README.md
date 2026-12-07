@@ -319,17 +319,33 @@ setup swap:refund   # the refund path: Bob never commits, and Alice gets her tok
 `swap` trades 100 tokens between Alice on chain `6565` and Bob on chain `6566` and checks that both received them. Each
 swap waits about a minute for the L1 to finalize.
 
-To swap through the demo apps instead, open them, sign in with the wallets below, then propose, accept, commit and
-approve receipt. The receiver can approve receipt any time after the bundles are built, and delivery waits for it.
+To swap through the demo apps instead, give each user a separate browser profile with MetaMask, and import that
+user's private key into it: accept and commit sign there, and the app adds the network.
 
 | User  | Demo app              | Wallet                                     |
 |-------|-----------------------|--------------------------------------------|
 | Alice | http://localhost:4004 | 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC |
 | Bob   | http://localhost:4005 | 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 |
 
-Their private keys are in the wallet table under [Access the Application](#5-access-the-application). To sign in with
-Keycloak instead, use `test@local.dev` for Alice and `user@local.dev` for Bob, both with the password `password`. Use a
-separate browser profile or a private window for each user.
+Their private keys are in the wallet table under [Access the Application](#5-access-the-application). Sign in with the
+wallet, or with Keycloak: `test@local.dev` for Alice and `user@local.dev` for Bob, both with the password `password`.
+Either way, accept and commit still sign in MetaMask.
+
+A swap of 100 tokens each way:
+
+1. Alice opens **New proposal**, clicks **Add leg** for a second leg, fills both legs and clicks **Create proposal**:
+   - Leg 0: source chain `6565`, destination chain `6566`, asset `TKA`, amount `100`, recipient Bob
+     (`0x7099…79C8`), sender wallet Alice (`0x3C44…93BC`)
+   - Leg 1: source chain `6566`, destination chain `6565`, asset `TKB`, amount `100`, recipient Alice, sender wallet
+     Bob
+2. Alice clicks **Accept leg 0**, and Bob clicks **Accept leg 1** once the proposal appears in his app.
+3. Each user clicks **Commit my leg**, then waits about a minute for the L1 to finalize.
+4. Each receiver clicks **Approve receipt of leg N**: Bob for leg 0, Alice for leg 1. They can do it any time after the
+   bundles are built, and delivery waits for it.
+5. The swap is done when the status reads `executed` in both apps.
+
+To see a refund, set a short deadline in the form and let Bob not commit: once the deadline passes, Alice gets
+**Refund**.
 
 ### URLs
 
