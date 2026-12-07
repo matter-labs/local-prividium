@@ -286,49 +286,38 @@ deps up -d --wait
 This starts a Reth L1 and two L2 chains (`6565` and `6566`) and registers the chains with each other. The first start
 takes a few minutes.
 
-### 2. Start the Instances
+### 2. Start the Instances and Set Up Interop
 
 ```bash
-apps up -d --wait
+apps up --attach interop-bootstrap
 ```
 
-### 3. Seed Users
+This starts both Prividium instances, then runs the interop setup and shows its progress step by step:
 
-```bash
-for db in prividium_api_l2a prividium_api_l2b; do
-  apps exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d $db < dev/wallet-auth/seed-wallet-auth.sql
-  apps run --rm -e DATABASE_URL=postgres://postgres:postgres@postgres:5432/$db interop-setup link:oidc
-done
-apps restart permissions-api-l2a permissions-api-l2b
-```
+- loads the demo users and links them to Keycloak
+- connects the two instances
+- funds the wallets
+- deploys two demo tokens and gives them to Alice and Bob
+- grants the permissions the swaps need
+- registers the demo apps for sign-in
+- runs a first swap
 
-The API reads users at startup, so it must restart after the seed.
+The first run takes a few minutes, most of it the first swap waiting for the L1 to finalize. The demo apps start once
+the setup has finished, and the command returns.
 
-### 4. Set Up Interop
+The setup runs again on every `up` and skips each finished step, so a restart takes seconds. If a step fails, the setup
+stops, shows the error and keeps the demo apps down: fix the cause and run the same command again. `apps up -d` runs the
+same setup without showing it; `apps logs interop-bootstrap` shows its output.
 
-```bash
-setup setup:peers          # signing keys, and each instance trusts the other
-setup setup:chain          # funds the wallets and deploys two demo tokens; prints TOKEN_A and TOKEN_B
-export TOKEN_A=0x… TOKEN_B=0x…
-setup setup:policy         # permissions for the demo tokens
-setup fund:tokens          # gives Alice and Bob their tokens
-setup register:contracts   # registers the interop contracts
-setup register:clients     # registers the demo apps for sign-in
-apps up -d                 # restarts the demo apps with the tokens and sign-in settings
-```
-
-The setup writes the demo apps' settings to `dev/interop-setup/.env.a` and `.env.b`.
-
-### 5. Run a Swap
+### 3. Run a Swap
 
 ```bash
 apps run --rm -e DEADLINE_SECONDS=600 interop-setup swap   # about 2 minutes
-setup register:tokens                                      # once, after the first swap
+setup swap:refund   # the refund path: Bob never commits, and Alice gets her tokens back after the deadline
 ```
 
-`swap` trades 100 tokens between Alice on chain `6565` and Bob on chain `6566` and checks that both received them.
-`setup swap:refund` checks the other outcome: Bob never commits, and Alice gets her tokens back after the deadline.
-Each swap waits about a minute for the L1 to finalize.
+`swap` trades 100 tokens between Alice on chain `6565` and Bob on chain `6566` and checks that both received them. Each
+swap waits about a minute for the L1 to finalize.
 
 To swap through the demo apps instead, open them, sign in with the wallets below, then propose, accept, commit and
 approve receipt. The receiver can approve receipt any time after the bundles are built, and delivery waits for it.
@@ -362,7 +351,7 @@ apps stop && deps stop            # pause, keeping all state
 apps down -v && deps down -v      # remove everything
 ```
 
-After `down -v`, repeat steps 1–4.
+After `down -v`, repeat steps 1 and 2.
 
 ## Troubleshooting
 
