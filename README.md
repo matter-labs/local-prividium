@@ -330,7 +330,8 @@ setup register:tokens                                      # once, after the fir
 `setup swap:refund` checks the other outcome: Bob never commits, and Alice gets her tokens back after the deadline.
 Each swap waits about a minute for the L1 to finalize.
 
-To swap through the demo apps instead, open them, sign in with the wallets below, then propose, accept and commit.
+To swap through the demo apps instead, open them, sign in with the wallets below, then propose, accept, commit and
+approve receipt. The receiver can approve receipt any time after the bundles are built, and delivery waits for it.
 
 | User  | Demo app              | Wallet                                     |
 |-------|-----------------------|--------------------------------------------|
