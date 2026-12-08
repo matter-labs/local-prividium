@@ -302,12 +302,13 @@ This starts both Prividium instances, then runs the interop setup and shows its 
 - registers the demo apps for sign-in
 - runs a first swap
 
-The first run takes a few minutes, most of it the first swap waiting for the L1 to finalize. The demo apps start once
-the setup has finished, and the command returns.
+The first run takes a few minutes, most of it the first swap waiting for the L1 to finalize. The command returns when
+the setup has finished. The demo apps start right away and pick up the setup's settings as it writes them; use them
+once the setup is done.
 
 The setup runs again on every `up` and skips each finished step, so a restart takes seconds. If a step fails, the setup
-stops, shows the error and keeps the demo apps down: fix the cause and run the same command again. `apps up -d` runs the
-same setup without showing it; `apps logs interop-bootstrap` shows its output.
+stops and shows the error (marked `✗`): fix the cause and run the same command again. `apps up -d` runs the same setup
+in the background; `apps logs -f interop-bootstrap` shows its output.
 
 ### 3. Run a Swap
 
