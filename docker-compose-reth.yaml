@@ -1,0 +1,82 @@
+# Optional override: swaps the `l1` service for a Reth dev node (same name/port/alias) whose state persists across
+# `stop`/`up`. Layer it in:
+#   docker compose -f docker-compose-deps.yaml -f docker-compose-reth.yaml up            # deps
+#   docker compose -f docker-compose.yaml -f docker-compose-e2e.yaml -f docker-compose-reth.yaml up  # e2e
+# For the two interop-registered chains, add docker-compose-deps-dual-reth.yaml on top of the dual deps.
+# Switching an existing stack between L1s, or changing the L1 dump, needs `down -v`: the sequencer DB holds the old chain.
+services:
+  reth-genesis:
+    image: node:22-slim
+    volumes:
+      - ./dev/zksyncos/l1-state.json.gz:/input/l1-state.json.gz:ro
+      - ./dev/zksyncos/reth/generate-reth-genesis.mjs:/app/reth/generate-reth-genesis.mjs:ro
+      - ./dev/zksyncos/l1-genesis-alloc.mjs:/app/l1-genesis-alloc.mjs:ro
+      - reth_config:/reth-config
+    command: node /app/reth/generate-reth-genesis.mjs /input/l1-state.json.gz /reth-config/genesis.json
+
+  # Replays the L1 deployment once, waits for it to be final, writes the replay-done marker, then stays up
+  # (health-checked on the marker) so `up --wait` treats it as ready.
+  reth-deploy:
+    image: node:22-slim
+    restart: unless-stopped
+    volumes:
+      - ./dev/zksyncos/l1-state.json.gz:/input/l1-state.json.gz:ro
+      - ./dev/zksyncos/replay-l1-deployment.mjs:/app/replay-l1-deployment.mjs:ro
+      - ./dev/zksyncos/reth/wait-for-finality.mjs:/app/reth/wait-for-finality.mjs:ro
+      - reth_config:/reth-config
+    command: >
+      bash -c "if [ ! -f /reth-config/replay-done ]; then
+      node /app/replay-l1-deployment.mjs /input/l1-state.json.gz http://l1:5010 &&
+      node /app/reth/wait-for-finality.mjs http://l1:5010 &&
+      touch /reth-config/replay-done; fi && exec sleep infinity"
+    healthcheck:
+      test: ['CMD-SHELL', 'test -f /reth-config/replay-done']
+      interval: 5s
+      timeout: 5s
+      retries: 90
+      start_period: 15s
+    depends_on:
+      l1:
+        condition: service_started
+
+  l1:
+    image: ghcr.io/paradigmxyz/reth:v2.8.1
+    restart: unless-stopped
+    entrypoint: ''
+    # Dev mode keeps `finalized` 64 blocks behind head, so 1s blocks keep finality to about a minute.
+    command:
+      - /usr/local/bin/reth-binary
+      - node
+      - --dev
+      - --dev.block-time
+      - 1s
+      - --chain
+      - /reth-config/genesis.json
+      - --datadir
+      - /reth-data
+      - --http
+      - --http.addr
+      - 0.0.0.0
+      - --http.port
+      - '5010'
+      - --http.api
+      - eth,net,web3,debug,txpool,trace
+      - --http.corsdomain
+      - '*'
+    volumes: !override
+      - reth_config:/reth-config:ro
+      - reth_data:/reth-data
+    depends_on:
+      reth-genesis:
+        condition: service_completed_successfully
+    healthcheck:
+      # Healthy once RPC is up AND replay finished (marker), so `depends_on: l1 healthy` waits for it.
+      test: ['CMD-SHELL', "bash -c 'exec 3<>/dev/tcp/127.0.0.1/5010' && test -f /reth-config/replay-done"]
+      interval: 5s
+      timeout: 5s
+      retries: 90
+      start_period: 30s
+
+volumes:
+  reth_config:
+  reth_data:

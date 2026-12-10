@@ -105,7 +105,11 @@ async function call(method, params) {
 
 async function waitReceipt(hash, tries = 60) {
     for (let i = 0; i < tries; i++) {
-        const r = await call('eth_getTransactionReceipt', [hash]);
+        // Geth returns this error instead of null until its transaction index reaches the new block.
+        const r = await call('eth_getTransactionReceipt', [hash]).catch((err) => {
+            if (err.message.includes('transaction indexing is in progress')) return null;
+            throw err;
+        });
         if (r) return r;
         await new Promise((res) => setTimeout(res, 500));
     }

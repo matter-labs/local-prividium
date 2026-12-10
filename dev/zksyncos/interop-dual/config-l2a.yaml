@@ -1,0 +1,45 @@
+genesis:
+  bridgehub_address: '0xc117df2b9243f75bf24ac4d3a777a124c5af0eca'
+  bytecode_supplier_address: '0x98c39a73a9ca3eccde4aa5719e87b72c5ea66e6b'
+  genesis_input_path: /app/config/genesis.json
+  chain_id: 6565
+l1_sender:
+  pubdata_mode: Blobs
+  operator_commit_sk: '0xc0eb3791bb7bdb37048d379b7bf4d4e7e422e839f48016628136330ea7c46dab'
+  operator_prove_sk: '0x94f2be50a96eb5fa06d37e9af702a3a0304f4a8e1b00c3cea6c55a214aa6184a'
+  operator_execute_sk: '0xe047e59626543af623502ae68a42483bed3450168b2c67d1f821a194fbedefc1'
+  poll_interval: 100ms
+l1_watcher:
+  poll_interval: 100ms
+  finalized_poll_interval: 100ms
+  confirmations: 0
+batcher:
+  batch_timeout: 1s
+prover_api:
+  fake_fri_provers:
+    enabled: true
+  fake_snark_provers:
+    enabled: true
+observability:
+  log:
+    format: terminal
+    use_color: true
+sequencer:
+  revm_consistency_checker_revert_on_divergence: true
+  tx_validator:
+    policy_service:
+      url: http://host.docker.internal:8010
+      auth_token: policy-6565-eacc4f3d170bdd957b5fd41c
+external_price_api_client:
+  source: Forced
+  forced_prices:
+    '0x0000000000000000000000000000000000000001': 3000
+general:
+  rocks_db_path: /db/node1
+rpc:
+  address: 0.0.0.0:3050
+fee:
+  base_fee_override: '0x0'
+  pubdata_price_override: '0x0'
+mempool:
+  minimal_protocol_basefee: 0
