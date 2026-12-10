@@ -1,0 +1,213 @@
+# Optional override for docker-compose-dual.yaml when the deps run with docker-compose-deps-dual-reth.yaml, whose
+# L2s are chains 6565 and 6566 rather than the single-chain 506 fixture. These two chains are registered with
+# each other, so this is the only setup where atomic interop works, and interop-api and its wiring live here:
+#   docker compose -f docker-compose-dual.yaml -f docker-compose-dual-reth.yaml up
+
+x-interop-api: &interop-api
+  image: quay.io/matterlabs_enterprise/prividium-interop-api:v1.318.0
+  platform: linux/amd64
+  restart: unless-stopped
+  extra_hosts:
+    - host.docker.internal:host-gateway
+  healthcheck:
+    test: ['CMD-SHELL', 'wget --quiet --tries=1 --spider http://127.0.0.1:8100/health || exit 1']
+    interval: 10s
+    timeout: 5s
+    retries: 10
+    start_period: 30s
+  # Local network only: callers go through permissions-api's proxy, so neither port is published.
+  environment: &interop-api-env
+    LOG_LEVEL: debug
+    PORT: 8100
+    INTERNAL_PORT: 8101
+    SETTLEMENT_LAYER_CHAIN_ID: 31337
+    INTERNAL_AUTH_TOKEN: interop-internal-9d2f4b7c1ae35086a3c1
+    PROXY_AUTH_TOKEN: interop-proxy-4c8e1a7f2b9d6053d8e2f7
+    INTEROP_SIGNING_KEY_ENCRYPTION_SECRET: cccccccc00000000cccccccc00000000cccccccc00000000cccccccc00000000
+    # Anvil account #0, funded on both L2s.
+    INTEROP_OPERATOR_PRIVATE_KEY: 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
+    # 60 s, so a test run reaches the deadline and exercises refunds; a successful swap needs a longer
+    # deadline (the demo's blank one is 24 h).
+    INTEROP_MIN_PROPOSAL_DEADLINE_SECONDS: 60
+    INTEROP_MAX_LEGS_PER_PROPOSAL: 8
+    INTEROP_MAX_CALLS_PER_LEG: 10
+    INTEROP_WORKER_INTERVAL_SECONDS: 10
+    # Local chains settle in seconds, so poll far more often than the 60 s default.
+    INTEROP_SETTLEMENT_POLL_INTERVAL_SECONDS: 10
+    INTEROP_MAX_PROOF_ATTEMPTS: 10
+    INTEROP_ROOT_WAIT_TIMEOUT_SECONDS: 300
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+# The demo dApp, one per instance: Alice on 4004, Bob on 4005. It re-reads the tokens and OAuth client that
+# interop-bootstrap writes to `.env.a` / `.env.b` every few seconds, so it starts without waiting for the setup.
+x-interop-app: &interop-app
+  image: quay.io/matterlabs_enterprise/prividium-interop-app:v1.318.0
+  platform: linux/amd64
+  restart: unless-stopped
+  healthcheck:
+    test: ['CMD-SHELL', 'wget --quiet --tries=1 --spider http://127.0.0.1:8080/ || exit 1']
+    interval: 10s
+    timeout: 5s
+    retries: 10
+  volumes:
+    - ./dev/interop-setup:/setup:ro
+  environment: &interop-app-env
+    VITE_NATIVE_CURRENCY_SYMBOL: ETH
+    VITE_AMOUNT_DECIMALS: 18
+
+# The setup scripts, mounted from dev/interop-setup; they reach the chains on the host.
+x-interop-setup: &interop-setup
+  image: quay.io/matterlabs_enterprise/prividium-stack-tools:v1.318.0
+  platform: linux/amd64
+  working_dir: /opt/stack-tools/interop-setup/src
+  entrypoint: ['pnpm', 'run']
+  volumes:
+    - ./dev/interop-setup:/opt/stack-tools/interop-setup/src
+    - ./dev/wallet-auth/seed-wallet-auth.sql:/opt/stack-tools/interop-setup/wallet-auth/seed-wallet-auth.sql:ro
+  tmpfs:
+    - /opt/stack-tools/interop-setup/src/node_modules # Hides a host install; imports resolve to the image's ../node_modules
+  extra_hosts:
+    - host.docker.internal:host-gateway
+  environment:
+    L1_RPC: http://host.docker.internal:5010
+    A_RPC: http://host.docker.internal:3050
+    B_RPC: http://host.docker.internal:3051
+    A_NODE_RPC_URL: http://host.docker.internal:3050
+    B_NODE_RPC_URL: http://host.docker.internal:3051
+    A_CHAIN_RPC_URL: http://host.docker.internal:3050
+    B_CHAIN_RPC_URL: http://host.docker.internal:3051
+    A_API_URL: http://permissions-api-l2a:8000/api
+    B_API_URL: http://permissions-api-l2b:8000/api
+    A_RPC_URL: http://permissions-api-l2a:8000/rpc
+    B_RPC_URL: http://permissions-api-l2b:8000/rpc
+    A_DATABASE_URL: postgres://postgres:postgres@postgres:5432/prividium_api_l2a
+    B_DATABASE_URL: postgres://postgres:postgres@postgres:5432/prividium_api_l2b
+  depends_on:
+    permissions-api-l2a:
+      condition: service_healthy
+    permissions-api-l2b:
+      condition: service_healthy
+
+x-permissions-api-interop-env: &permissions-api-interop-env
+  # Peers and signing keys are set up by interop-bootstrap's `setup:peers`.
+  INTEROP_ENABLED: true
+  INTEROP_API_INTERNAL_TOKEN: interop-internal-9d2f4b7c1ae35086a3c1
+  INTEROP_API_TOKEN: interop-proxy-4c8e1a7f2b9d6053d8e2f7
+  POLICY_PORT: 8010
+
+services:
+  admin-panel-l2a:
+    environment:
+      VITE_BRAND_NAME: Prividium A
+      VITE_THEME_CONFIG: '{"primary":"#2563eb"}'
+
+  user-panel-l2a:
+    environment:
+      VITE_BRAND_NAME: Prividium A
+      VITE_THEME_CONFIG: '{"primary":"#2563eb"}'
+
+  permissions-api-l2a:
+    environment:
+      <<: *permissions-api-interop-env
+      SIWE_CHAIN_ID: 6565
+      CORS_ORIGIN: http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:4004
+      POLICY_AUTH_TOKEN: policy-6565-eacc4f3d170bdd957b5fd41c
+      INTEROP_API_URL: http://interop-api-l2a:8100
+      INTEROP_API_INTERNAL_URL: http://interop-api-l2a:8101
+    ports:
+      - 8010:8010
+
+  admin-panel-l2b:
+    environment:
+      VITE_BRAND_NAME: Prividium B
+      VITE_THEME_CONFIG: '{"primary":"#059669"}'
+
+  user-panel-l2b:
+    environment:
+      VITE_BRAND_NAME: Prividium B
+      VITE_THEME_CONFIG: '{"primary":"#059669"}'
+
+  permissions-api-l2b:
+    environment:
+      <<: *permissions-api-interop-env
+      SIWE_CHAIN_ID: 6566
+      CORS_ORIGIN: http://localhost:3300,http://localhost:3301,http://localhost:3302,http://localhost:4005
+      POLICY_AUTH_TOKEN: policy-6566-d7b6ff54189a954a83f75d89
+      INTEROP_API_URL: http://interop-api-l2b:8100
+      INTEROP_API_INTERNAL_URL: http://interop-api-l2b:8101
+    ports:
+      - 8310:8010
+
+  interop-api-l2a:
+    <<: *interop-api
+    container_name: prividium-interop-api-l2a
+    environment:
+      <<: *interop-api-env
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/prividium_interop_l2a
+      SEQUENCER_RPC_URL: http://host.docker.internal:3050
+      CHAIN_ID: 6565
+      CHAIN_NAME: Prividium L2A
+      PERMISSIONS_API_POLICY_URL: http://permissions-api-l2a:8010
+      PERMISSIONS_API_POLICY_TOKEN: policy-6565-eacc4f3d170bdd957b5fd41c
+      INTEROP_ISSUER_URL: http://host.docker.internal:8000
+    networks:
+      default:
+        aliases: [l2a-interop-api]
+
+  interop-api-l2b:
+    <<: *interop-api
+    container_name: prividium-interop-api-l2b
+    environment:
+      <<: *interop-api-env
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/prividium_interop_l2b
+      SEQUENCER_RPC_URL: http://host.docker.internal:3051
+      CHAIN_ID: 6566
+      CHAIN_NAME: Prividium L2B
+      # The container port: l2b publishes 8310 on the host but listens on 8010 inside the network.
+      PERMISSIONS_API_POLICY_URL: http://permissions-api-l2b:8010
+      PERMISSIONS_API_POLICY_TOKEN: policy-6566-d7b6ff54189a954a83f75d89
+      INTEROP_ISSUER_URL: http://host.docker.internal:8300
+    networks:
+      default:
+        aliases: [l2b-interop-api]
+
+  interop-app-l2a:
+    <<: *interop-app
+    container_name: prividium-interop-app-l2a
+    environment:
+      <<: *interop-app-env
+      SETUP_ENV_FILE: /setup/.env.a
+      VITE_PRIVIDIUM_API_URL: http://localhost:8000
+      VITE_AUTH_BASE_URL: http://localhost:3001
+      VITE_CHAIN_ID: 6565
+      VITE_CHAIN_NAME: Prividium A
+      VITE_BLOCK_EXPLORER_URL: http://localhost:3010
+    ports:
+      - 4004:8080
+
+  interop-app-l2b:
+    <<: *interop-app
+    container_name: prividium-interop-app-l2b
+    environment:
+      <<: *interop-app-env
+      SETUP_ENV_FILE: /setup/.env.b
+      VITE_PRIVIDIUM_API_URL: http://localhost:8300
+      VITE_AUTH_BASE_URL: http://localhost:3301
+      VITE_CHAIN_ID: 6566
+      VITE_CHAIN_NAME: Prividium B
+      VITE_BLOCK_EXPLORER_URL: http://localhost:3310
+    ports:
+      - 4005:8080
+
+  # Runs every setup step on each `up`, skipping what is done; `up --attach interop-bootstrap` shows its progress.
+  interop-bootstrap:
+    <<: *interop-setup
+    command: ['setup:all']
+
+  # Runs one setup script per call: `docker compose -f docker-compose-dual.yaml -f docker-compose-dual-reth.yaml
+  # run --rm interop-setup <script>`.
+  interop-setup:
+    <<: *interop-setup
+    profiles: [interop-setup]

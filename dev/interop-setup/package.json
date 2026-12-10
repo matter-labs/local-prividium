@@ -1,0 +1,32 @@
+{
+    "name": "@repo/interop-setup",
+    "version": "0.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "setup:all": "tsx scripts/setup-all.ts",
+        "setup:chain": "bash scripts/setup-chain.sh",
+        "setup:peers": "tsx scripts/setup-peers.ts",
+        "setup:policy": "tsx scripts/setup-policy.ts",
+        "register:contracts": "tsx scripts/register-contracts.ts",
+        "register:tokens": "tsx scripts/register-tokens.ts",
+        "register:clients": "tsx scripts/register-clients.ts",
+        "swap": "tsx scripts/swap.ts",
+        "swap:refund": "tsx scripts/swap-refund.ts",
+        "fund:tokens": "tsx scripts/fund-tokens.ts",
+        "link:oidc": "tsx scripts/link-oidc.ts",
+        "seed:users": "tsx scripts/seed-users.ts",
+        "typecheck": "tsc -p tsconfig.json"
+    },
+    "dependencies": {
+        "pg": "^8.13.1",
+        "viem": "^2.50.4"
+    },
+    "devDependencies": {
+        "@tsconfig/node22": "^22.0.2",
+        "@types/node": "^22.16.5",
+        "@types/pg": "^8.11.10",
+        "tsx": "^4.19.2",
+        "typescript": "~5.8.0"
+    }
+}

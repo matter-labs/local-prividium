@@ -47,7 +47,8 @@ environment variable.
 
 A second realm, `acme` (`acme-realm-export.json`), stands in for an organization's own identity provider so the
 multi-org login flow can be exercised end-to-end locally. Where production resolves the organization from the `X-Org-Id`
-subdomain header, local dev selects it with a `?org=<id>` query parameter on the user panel.
+subdomain header, local dev selects it with a `?org=<id>` query parameter on the user panel and a `/org/<id>` address on
+the admin panel.
 
 The demo organization, its OIDC provider (the `acme` realm) and a pending org admin are seeded automatically when the
 dev stack starts with multi-org on: `pnpm dev` seeds them as part of its database seed step, and the fully-dockerized
@@ -64,10 +65,11 @@ pnpm -C dev/sso-setup setup-multi-org-demo
 The manual command targets the host Keycloak (`http://localhost:5080`) by default, matching the `pnpm dev` setup, so no
 `KEYCLOAK_URL` override is needed.
 
-Then open <http://localhost:3001/?org=acme> and sign in as `admin@acme.local` / `password`. The first sign-in routes to
-the `acme` realm, creates the user bound to the Acme organization, and promotes the pre-seeded pending admin to the
-org's admin role (`Admin(acme)`, carrying `admin_read`/`admin_write`). Visiting `?org=` (empty) clears the selection
-back to the zone provider.
+Then open <http://localhost:3001/?org=acme> (User Panel) or <http://localhost:3000/org/acme> (Admin Panel) and sign in
+as `admin@acme.local` / `password`. The first sign-in routes to the `acme` realm, creates the user bound to the Acme
+organization, and promotes the pre-seeded pending admin to the org's admin role (`Admin(acme)`, carrying
+`admin_read`/`admin_write`). Visiting the User Panel with `?org=` (empty) clears the selection back to the zone
+provider.
 
 The realm also ships a regular user, `member@acme.local` / `password`, with **no** pending-admin record. Signing in as
 that user exercises the other branch of the bootstrap: it is auto-provisioned as a plain organization member

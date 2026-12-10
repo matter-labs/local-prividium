@@ -1,0 +1,65 @@
+# Optional override on top of docker-compose-reth.yaml: runs the dual L2s as two interop-registered chains
+# (6565/6566) on the Reth L1, from the two-chain fixture in dev/zksyncos/interop-dual/. Layer it in:
+#   docker compose -f docker-compose-deps-dual.yaml -f docker-compose-reth.yaml -f docker-compose-deps-dual-reth.yaml up -d --wait
+# `down -v` resets it, and is required after the fixture in dev/zksyncos/interop-dual/ changes.
+services:
+  reth-genesis:
+    volumes: !override
+      - ./dev/zksyncos/interop-dual/l1-state.json.gz:/input/l1-state.json.gz:ro
+      - ./dev/zksyncos/reth/generate-reth-genesis.mjs:/app/reth/generate-reth-genesis.mjs:ro
+      - ./dev/zksyncos/l1-genesis-alloc.mjs:/app/l1-genesis-alloc.mjs:ro
+      - reth_config:/reth-config
+
+  reth-deploy:
+    volumes: !override
+      - ./dev/zksyncos/interop-dual/l1-state.json.gz:/input/l1-state.json.gz:ro
+      - ./dev/zksyncos/replay-l1-deployment.mjs:/app/replay-l1-deployment.mjs:ro
+      - ./dev/zksyncos/reth/wait-for-finality.mjs:/app/reth/wait-for-finality.mjs:ro
+      - reth_config:/reth-config
+
+  zksyncos-l2a:
+    # Reaches the dual app stack's policy listener on host ports 8010/8310 (see config-l2*.yaml).
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    volumes: !override
+      - reth_zksyncos_db_l2a:/db
+      - ./dev/zksyncos/interop-dual/config-l2a.yaml:/app/config/config.yaml:ro
+      - ./dev/zksyncos/interop-dual/genesis.json:/app/config/genesis.json:ro
+
+  zksyncos-l2b:
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    volumes: !override
+      - reth_zksyncos_db_l2b:/db
+      - ./dev/zksyncos/interop-dual/config-l2b.yaml:/app/config/config.yaml:ro
+      - ./dev/zksyncos/interop-dual/genesis.json:/app/config/genesis.json:ro
+
+  # Same marker-and-stay-up pattern as reth-deploy, so `up --wait` waits for interop to be routable.
+  reth-register-chains:
+    image: ghcr.io/foundry-rs/foundry:v1.8.4
+    restart: unless-stopped
+    entrypoint: ''
+    user: 'root'
+    volumes:
+      - ./dev/zksyncos/interop-dual/register-chains.sh:/register-chains.sh:ro
+      - reth_config:/reth-config
+    command: >
+      bash -c "if [ ! -f /reth-config/chains-registered ]; then
+      bash /register-chains.sh http://l1:5010 http://zksyncos-l2a:3050 6565 6566 &&
+      touch /reth-config/chains-registered; fi && exec sleep infinity"
+    healthcheck:
+      test: ['CMD-SHELL', 'test -f /reth-config/chains-registered']
+      interval: 5s
+      timeout: 5s
+      retries: 120
+      start_period: 30s
+    depends_on:
+      zksyncos-l2a:
+        condition: service_healthy
+      zksyncos-l2b:
+        condition: service_healthy
+
+volumes:
+  # Separate from the anvil setup's chain DBs: same project, so they'd otherwise share (and reset) each other's state.
+  reth_zksyncos_db_l2a:
+  reth_zksyncos_db_l2b:

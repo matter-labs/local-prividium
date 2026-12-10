@@ -1,0 +1,80 @@
+name: zksync-prividium-deps-dual
+
+services:
+  l1:
+    image: ghcr.io/foundry-rs/foundry:v1.8.4
+    restart: unless-stopped
+    volumes:
+      - ./dev/zksyncos/l1-state.json.gz:/l1-state.json.gz:ro
+      - ./dev/zksyncos/start-anvil.sh:/start-anvil.sh:ro
+      - l1state:/home/foundry/l1state
+    entrypoint: ''
+    user: 'root'
+    ports:
+      - '5010:5010'
+    healthcheck:
+      test: ['CMD', 'bash', '/start-anvil.sh', 'healthcheck', '5010']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # Same snapshot cap as docker-compose-deps.yaml; see the comment there.
+    command: >-
+      bash /start-anvil.sh 5010 --state=/home/foundry/l1state/state.json --state-interval 60
+      --preserve-historical-states --max-persisted-states 512 --block-time 12 --mixed-mining --slots-in-an-epoch 10
+
+  zksyncos-l2a:
+    image: quay.io/matterlabs_enterprise/zksync-os-server:v0.24.11
+    restart: unless-stopped
+    platform: linux/amd64
+    ports:
+      - '3050:3050'
+    environment:
+      L1_PROVIDER_RPC_URL: 'http://l1:5010'
+    user: 'root'
+    working_dir: '/app'
+    entrypoint: ''
+    command: ['/usr/bin/tini', '--', 'zksync-os-server', '--config', '/app/config/config.yaml']
+    volumes:
+      - zksyncos_db_l2a:/db
+      - ./dev/zksyncos/config.yaml:/app/config/config.yaml:ro
+      - ./dev/zksyncos/genesis.json:/app/config/genesis.json:ro
+    depends_on:
+      l1:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', '/usr/bin/bash', '-c', 'exec 3<>/dev/tcp/127.0.0.1/3050']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  zksyncos-l2b:
+    image: quay.io/matterlabs_enterprise/zksync-os-server:v0.24.11
+    restart: unless-stopped
+    platform: linux/amd64
+    ports:
+      - '3051:3050'
+    environment:
+      L1_PROVIDER_RPC_URL: 'http://l1:5010'
+    user: 'root'
+    working_dir: '/app'
+    entrypoint: ''
+    command: ['/usr/bin/tini', '--', 'zksync-os-server', '--config', '/app/config/config.yaml']
+    volumes:
+      - zksyncos_db_l2b:/db
+      - ./dev/zksyncos/config.yaml:/app/config/config.yaml:ro
+      - ./dev/zksyncos/genesis.json:/app/config/genesis.json:ro
+    depends_on:
+      l1:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', '/usr/bin/bash', '-c', 'exec 3<>/dev/tcp/127.0.0.1/3050']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  l1state:
+  zksyncos_db_l2a:
+  zksyncos_db_l2b:
