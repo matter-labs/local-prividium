@@ -1,3 +1,6 @@
 # IDEs
 .idea
 .pnpm-store
+
+# Demo app settings written by the interop setup
+dev/interop-setup/.env.*
